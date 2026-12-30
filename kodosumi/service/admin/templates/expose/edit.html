@@ -1,0 +1,519 @@
+{% extends "_frame.html" %}
+
+{% block styles %}
+<style>
+    .form-section {
+        margin-bottom: 32px;
+    }
+    .form-section h5 {
+        margin-bottom: 8px;
+    }
+    .meta-entry {
+        border: 1px solid var(--outline);
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 16px;
+        position: relative;
+    }
+    .meta-entry .delete-meta {
+        position: absolute;
+        top: -12px;
+        right: -12px;
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        border-radius: 50%;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        z-index: 1;
+    }
+    .meta-entry .delete-meta i {
+        font-size: 18px;
+    }
+    .status-info {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 0;
+    }
+    .status-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .status-row strong {
+        font-size: 0.85rem;
+    }
+    .state-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 12px;
+        border-radius: 16px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .state-alive {
+        background-color: #2e7d32;
+        color: white;
+        box-shadow: 0 1px 3px rgba(46, 125, 50, 0.4);
+    }
+    .state-dead {
+        background-color: #e65100;
+        color: white;
+        box-shadow: 0 1px 3px rgba(230, 81, 0, 0.4);
+    }
+    .state-not-found {
+        background-color: #9e9e9e;
+        color: white;
+        box-shadow: 0 1px 3px rgba(158, 158, 158, 0.4);
+    }
+    .state-running {
+        background-color: #2e7d32;
+        color: white;
+        box-shadow: 0 1px 3px rgba(46, 125, 50, 0.4);
+    }
+    .state-draft {
+        background-color: #f9a825;
+        color: #1a1a1a;
+        box-shadow: 0 1px 3px rgba(249, 168, 37, 0.4);
+    }
+    .yaml-editor {
+        font-family: monospace;
+        font-size: 0.85rem;
+        width: 100%;
+        height: 300px;
+        padding: 12px;
+        border: 1px solid var(--outline);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--on-surface);
+        resize: vertical;
+        white-space: pre;
+        tab-size: 2;
+        box-sizing: border-box;
+    }
+    .yaml-editor-large {
+        height: 400px;
+    }
+    .readonly-field {
+        background-color: var(--surface-variant);
+    }
+    .button-group {
+        display: flex;
+        gap: 8px;
+        margin-top: 24px;
+    }
+    .error-message {
+        background-color: var(--error-container);
+        color: var(--on-error-container);
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 16px;
+    }
+    .success-message {
+        background-color: var(--primary-container);
+        color: var(--on-primary-container);
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 16px;
+    }
+    .field-row {
+        margin-bottom: 16px;
+    }
+    .helper-text {
+        font-size: 0.8rem;
+        color: var(--on-surface-variant);
+        margin-bottom: 12px;
+    }
+    .textarea-label {
+        font-size: 0.8rem;
+        color: var(--on-surface-variant);
+        margin-bottom: 4px;
+        display: block;
+    }
+    .no-meta-message {
+        padding: 24px;
+        text-align: center;
+        color: var(--on-surface-variant);
+        background: var(--surface-variant);
+        border-radius: 8px;
+    }
+{% include "expose/_registry_styles.html" %}
+{% endblock %}
+
+{% block menu %}
+<h3>{% if is_new %}Create{% else %}Edit{% endif %} Expose</h3>
+<div class="max"></div>
+<div class="tabs right-align" style="height: 50px;"></div>
+{% endblock %}
+
+{% block details %}
+{% endblock %}
+
+{% block page %}
+<div class="active page">
+    <div class="max padding article-container" style="margin-top: 18px;">
+        <article class="small-elevate large-padding">
+            <div id="error-container"></div>
+            <div id="success-container"></div>
+
+            <form id="expose-form">
+                <!-- ETag for optimistic concurrency control -->
+                <input type="hidden" id="etag" value="{{ item.etag if item and item.etag else '' }}">
+                <!-- Original name for tracking renames -->
+                <input type="hidden" id="original_name" value="{{ item.name if item and not is_new else '' }}">
+
+                <div class="form-section">
+                    <h5>Basic Information</h5>
+                    <div class="grid field-row">
+                        <div class="s12 l6">
+                            <div class="field border label">
+                                <input type="text" id="name" name="name" required
+                                       pattern="^[a-z0-9][a-z0-9_\-]*$"
+                                       value="{{ duplicate_name if duplicate_name else (item.name if item else '') }}">
+                                <label>Name</label>
+                            </div>
+                            <div class="helper-text">Lowercase, start with letter/number, only a-z, 0-9, hyphen, underscore</div>
+                        </div>
+                        <div class="s12 l6">
+                            <div class="field border label">
+                                <input type="text" id="display" name="display"
+                                       value="{{ item.display if item and item.display else '' }}">
+                                <label>Display Name</label>
+                            </div>
+                            <div class="helper-text">Optional friendly name</div>
+                        </div>
+                    </div>
+
+                    <div class="grid field-row">
+                        <div class="s12 l6">
+                            <div class="field border label">
+                                <select id="network" name="network">
+                                    <option value="" {% if not item or not item.network %}selected{% endif %}>None</option>
+                                    {% for net in networks %}
+                                    <option value="{{ net }}" {% if item and item.network == net %}selected{% endif %}>{{ net }}</option>
+                                    {% endfor %}
+                                </select>
+                                <label>Network</label>
+                            </div>
+                        </div>
+                        <div class="s12 l6">
+                            <div class="status-info">
+                                <div class="status-row">
+                                    <label class="switch">
+                                        <input type="checkbox" id="enabled" name="enabled"
+                                               {% if is_new or (item and item.enabled) %}checked{% endif %}>
+                                        <span></span>
+                                    </label>
+                                    <span>Enabled</span>
+                                </div>
+                                {% if item and not is_new %}
+                                <div class="status-row">
+                                    <strong>State:</strong>
+                                    <span class="state-badge state-{{ item.state|lower }}">{{ item.state }}</span>
+                                </div>
+                                <div class="status-row">
+                                    <strong>Heartbeat:</strong>
+                                    <span data-timestamp="{{ item.heartbeat }}"></span>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h5>Bootstrap</h5>
+                    <div class="helper-text">Ray Serve deployment configuration (YAML). The <code>route_prefix</code> is automatically set to <code>/&lt;name&gt;</code>.</div>
+                    <textarea id="bootstrap" name="bootstrap" class="yaml-editor"
+                              placeholder="import_path: mymodule:app
+runtime_env:
+  pip:
+    - openai
+deployments:
+  - name: MyDeployment
+    num_replicas: auto">{{ item.bootstrap if item and item.bootstrap else '' }}</textarea>
+                </div>
+
+                <div class="form-section" style="margin-top: 48px;">
+                    <h5>Flows</h5>
+                    <div class="helper-text">Metadata for each flow endpoint. Entries are populated automatically by the boot process.</div>
+
+                    <div id="meta-container">
+                        {% if item and item.meta %}
+                        {% for meta in item.meta %}
+                        <div class="meta-entry" data-index="{{ loop.index0 }}">
+                            <button type="button" class="small error delete-meta" onclick="deleteMeta(this)" title="Remove this entry">
+                                <i>delete</i>
+                            </button>
+
+                            <div class="field border label">
+                                <input type="text" name="meta_url_{{ loop.index0 }}"
+                                       value="{{ meta.url }}" readonly class="readonly-field">
+                                <label>URL (read-only)</label>
+                            </div>
+
+                            {% if app_server and item and item.name %}
+                            {% set sumi_url = app_server.rstrip('/') ~ '/sumi/' ~ item.name ~ meta.url.replace('/' ~ item.name, '') %}
+                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                                <div class="field border label" style="flex: 1; margin: 0;">
+                                    <input type="text" value="{{ sumi_url }}" readonly class="readonly-field" id="sumi_url_{{ loop.index0 }}">
+                                    <label>Sumi API URL</label>
+                                </div>
+                                <button type="button" class="small" onclick="copySumiUrl('sumi_url_{{ loop.index0 }}')" title="Copy URL">
+                                    <i>content_copy</i>
+                                </button>
+                            </div>
+                            {% endif %}
+
+                            <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 12px;">
+                                <div class="status-row">
+                                    <label class="switch">
+                                        <input type="checkbox" name="meta_enabled_{{ loop.index0 }}"
+                                               {% if meta.enabled is not defined or meta.enabled %}checked{% endif %}>
+                                        <span></span>
+                                    </label>
+                                    <span>Enabled</span>
+                                </div>
+                                {% if meta.state %}
+                                <div class="status-row">
+                                    <strong>State:</strong>
+                                    <span class="state-badge state-{{ meta.state }}">{{ meta.state }}</span>
+                                </div>
+                                {% if meta.heartbeat %}
+                                <span style="font-size: 0.8rem;" data-timestamp="{{ meta.heartbeat }}"></span>
+                                {% endif %}
+                                {% endif %}
+                            </div>
+
+{% include "expose/_registry_section.html" %}
+
+                            <span class="textarea-label">Data (YAML)</span>
+                            <textarea name="meta_data_{{ loop.index0 }}" class="yaml-editor yaml-editor-large">{{ meta.data if meta.data else '' }}</textarea>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <div class="no-meta-message">
+                            <i style="font-size: 32px;">inbox</i>
+                            <p>No flow metadata yet. Run the boot process to discover flows.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button type="submit" class="primary">
+                        <i>save</i>
+                        <span>Save</span>
+                    </button>
+                    <a href="/admin/expose">
+                        <button type="button" class="secondary">
+                            <i>close</i>
+                            <span>Cancel</span>
+                        </button>
+                    </a>
+                    {% if item and not is_new %}
+                    <a href="/admin/expose/duplicate/{{ item.name }}">
+                        <button type="button">
+                            <i>content_copy</i>
+                            <span>Duplicate</span>
+                        </button>
+                    </a>
+                    <button type="button" onclick="refreshExpose()">
+                        <i>sync</i>
+                        <span>Refresh</span>
+                    </button>
+                    <button type="button" class="error" onclick="deleteExpose()">
+                        <i>delete</i>
+                        <span>Delete</span>
+                    </button>
+                    {% endif %}
+                </div>
+            </form>
+        </article>
+    </div>
+
+{% include "expose/_registry_dialogs.html" %}
+</div>
+{% endblock %}
+
+{% block script %}
+let metaIndex = {{ (item.meta | length) if item and item.meta else 0 }};
+
+function copySumiUrl(inputId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    navigator.clipboard.writeText(input.value).then(function() {
+        const btn = input.parentElement.nextElementSibling;
+        const icon = btn.querySelector('i');
+        icon.textContent = 'check';
+        setTimeout(function() { icon.textContent = 'content_copy'; }, 1500);
+    });
+}
+
+function deleteMeta(btn) {
+    if (confirm('Remove this meta entry? It will reappear if the flow is still active after boot.')) {
+        btn.closest('.meta-entry').remove();
+    }
+}
+
+function formatErrorMessage(detail) {
+    // Handle validation error format: "Validation failed for POST /expose: [{...}]"
+    if (typeof detail === 'string') {
+        const match = detail.match(/Validation failed[^:]*:\s*(\[.*\])/);
+        if (match) {
+            try {
+                const errors = JSON.parse(match[1]);
+                if (Array.isArray(errors)) {
+                    return errors.map(e => {
+                        let msg = e.message || e.msg || String(e);
+                        // Clean up "Value error, " prefix
+                        msg = msg.replace(/^Value error,\s*/i, '');
+                        return msg;
+                    }).join('<br>');
+                }
+            } catch (e) {
+                // Fall through to return original
+            }
+        }
+        return detail;
+    }
+    // Handle array of errors directly
+    if (Array.isArray(detail)) {
+        return detail.map(e => e.message || e.msg || String(e)).join('<br>');
+    }
+    return String(detail);
+}
+
+function showError(message) {
+    const container = document.getElementById('error-container');
+    const formatted = formatErrorMessage(message);
+    container.innerHTML = `<div class="error-message">${formatted}</div>`;
+    container.scrollIntoView({ behavior: 'smooth' });
+}
+
+function showSuccess(message) {
+    const container = document.getElementById('success-container');
+    container.innerHTML = `<div class="success-message">${message}</div>`;
+}
+
+async function deleteExpose() {
+    if (!confirm('Are you sure you want to delete this expose? This action cannot be undone.')) {
+        return;
+    }
+
+    const name = document.getElementById('name').value;
+    try {
+        const response = await fetch(`/expose/${name}`, {
+            method: 'DELETE',
+            credentials: 'same-origin'
+        });
+        if (response.ok) {
+            window.location.href = '/admin/expose';
+        } else {
+            const data = await response.json();
+            showError(data.detail || 'Failed to delete expose');
+        }
+    } catch (error) {
+        showError('Network error: ' + error.message);
+    }
+}
+
+function refreshExpose() {
+    const name = document.getElementById('name').value;
+    if (!confirm(`Refresh expose "${name}"?\n\nThis will:\n1. Disable the expose\n2. Run boot process\n3. Enable the expose\n4. Run boot process again`)) {
+        return;
+    }
+    window.location.href = `/admin/expose/boot/refresh/${encodeURIComponent(name)}`;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Form submit handler
+    document.getElementById('expose-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const etag = document.getElementById('etag').value;
+        const originalName = document.getElementById('original_name').value;
+        const formData = {
+            name: document.getElementById('name').value.toLowerCase(),
+            original_name: originalName || null,  // For tracking renames
+            display: document.getElementById('display').value || null,
+            network: document.getElementById('network').value || null,
+            enabled: document.getElementById('enabled').checked,
+            bootstrap: document.getElementById('bootstrap').value || null,
+            meta: [],
+            etag: etag || null  // Include ETag for concurrency control
+        };
+
+        document.querySelectorAll('.meta-entry').forEach(function(entry) {
+            const idx = entry.dataset.index;
+            const url = entry.querySelector(`[name="meta_url_${idx}"]`).value;
+            const data = entry.querySelector(`[name="meta_data_${idx}"]`).value;
+            const enabled = entry.querySelector(`[name="meta_enabled_${idx}"]`).checked;
+
+            if (url) {
+                formData.meta.push({
+                    url: url,
+                    data: data || null,
+                    enabled: enabled
+                });
+            }
+        });
+
+        if (formData.meta.length === 0) {
+            formData.meta = null;
+        }
+
+        try {
+            const response = await fetch('/expose', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(formData)
+            });
+
+            if (response.ok) {
+                showSuccess('Expose saved successfully!');
+                setTimeout(() => {
+                    window.location.href = '/admin/expose';
+                }, 1000);
+            } else if (response.status === 409) {
+                // Conflict - record was modified by another user
+                if (confirm('This record has been modified by another user.\n\nWould you like to reload the page to see the latest version?')) {
+                    window.location.reload();
+                }
+            } else {
+                const data = await response.json();
+                showError(data.detail || 'Failed to save expose');
+            }
+        } catch (error) {
+            showError('Network error: ' + error.message);
+        }
+    });
+
+    // Timestamp formatting
+    document.querySelectorAll('[data-timestamp]').forEach(function(el) {
+        const ts = parseFloat(el.dataset.timestamp);
+        if (ts) {
+            const date = new Date(ts * 1000);
+            el.textContent = date.toLocaleString();
+        }
+    });
+
+    // Initialize registry sections
+    initRegistrySections();
+});
+
+{% include "expose/_registry_wallets_script.html" %}
+{% include "expose/_registry_script.html" %}
+{% include "expose/_registry_dialog_script.html" %}
+{% endblock %}
